@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff==0.17.8 check .
+      - run: pipx run ruff==0.17.8 format --check .
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build airflow-init
+      - name: Tests unitaires
+        run: docker compose run --rm --no-deps airflow-scheduler bash -c "pytest tests/unit"
+      - name: Tests d'intégration
+        run: docker compose run --rm airflow-scheduler bash -c "pytest tests/integration"
+      - if: always()
+        run: docker compose down -v
