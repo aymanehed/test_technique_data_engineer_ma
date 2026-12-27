@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cp .env.example .env
       - run: docker compose build airflow-init
       - name: Tests unitaires
         run: docker compose run --rm --no-deps airflow-scheduler bash -c "pytest tests/unit"

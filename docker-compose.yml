@@ -8,13 +8,13 @@ x-airflow: &airflow
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true" # pas de login en local
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-webserver:8080/execution/
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
-    AIRFLOW__API_AUTH__JWT_SECRET: local-dev-secret-please-change-me-0123456789
-    AIRFLOW__API__SECRET_KEY: local-dev-secret
-    ANALYTICS_DB: postgresql://airflow:airflow@postgres/analytics
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/airflow
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    ANALYTICS_DB: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/analytics
     S3_ENDPOINT: http://object-store:8333
-    S3_ACCESS_KEY: datalake
-    S3_SECRET_KEY: datalake-secret
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+    S3_SECRET_KEY: ${S3_SECRET_KEY}
   volumes:
     - airflow-logs:/opt/airflow/logs
   depends_on: &airflow-deps
@@ -27,8 +27,8 @@ services:
     image: chrislusf/seaweedfs:4.59
     command: server -dir=/data -ip=object-store -ip.bind=0.0.0.0 -filer -s3 -master.volumeSizeLimitMB=1024 -volume.max=0
     environment:
-      AWS_ACCESS_KEY_ID: datalake
-      AWS_SECRET_ACCESS_KEY: datalake-secret
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
     ports:
       - "127.0.0.1:8333:8333" # API S3
       - "127.0.0.1:8888:8888" # interface web
@@ -43,8 +43,8 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: airflow
-      POSTGRES_PASSWORD: airflow
+      POSTGRES_USER: ${POSTGRES_USER:?copier .env.example en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copier .env.example en .env}
       POSTGRES_DB: airflow
     ports:
       - "127.0.0.1:5433:5432"
@@ -52,7 +52,7 @@ services:
       - postgres:/var/lib/postgresql/data
       - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: pg_isready -h 127.0.0.1 -U airflow
+      test: pg_isready -h 127.0.0.1 -U ${POSTGRES_USER}
       interval: 5s
       retries: 30
 
@@ -80,7 +80,7 @@ services:
   dashboard:
     build: ./dashboard
     environment:
-      ANALYTICS_DB: postgresql://airflow:airflow@postgres/analytics
+      ANALYTICS_DB: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/analytics
     ports:
       - "127.0.0.1:8501:8501"
     depends_on:

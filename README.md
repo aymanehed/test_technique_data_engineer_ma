@@ -7,6 +7,7 @@ Pipeline de données en local : on récupère les trajets de taxi de Chicago, on
 Prérequis : Docker avec 8 Go de RAM alloués, et les ports 5433, 8080, 8333, 8501 et 8888 libres.
 
 ```bash
+cp .env.example .env    # mots de passe et clés, à personnaliser
 docker compose up --build
 ```
 
@@ -15,7 +16,7 @@ Le DAG `taxi_pipeline` démarre tout seul et lance un run par mois (janvier, fé
 - Airflow : http://localhost:8080 (pas de login)
 - Dashboard : http://localhost:8501
 - Fichiers du datalake : http://localhost:8888/buckets/datalake/
-- Postgres : `localhost:5433`, base `analytics`, user et mot de passe `airflow`
+- Postgres : `localhost:5433`, base `analytics`, identifiants dans `.env`
 
 Pour relancer un mois : dans Airflow, ouvrir le run et faire "Clear". Pour repartir de zéro : `docker compose down -v`.
 
@@ -107,5 +108,5 @@ Le lint (`ruff`) et les tests tournent aussi dans la CI GitHub Actions.
 
 - garder les lignes supprimées dans une table à part, avec la raison
 - des alertes quand un run échoue
-- un vrai cluster Spark, et les mots de passe hors du docker-compose
+- un vrai cluster Spark, et un gestionnaire de secrets (Vault, AWS Secrets Manager) à la place du `.env`
 - ajouter les données 2024 et suivantes, qui sont dans un autre dataset

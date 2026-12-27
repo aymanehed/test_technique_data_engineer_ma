@@ -3,9 +3,9 @@ import os
 from pyspark.sql import SparkSession
 
 BUCKET = "datalake"
-S3_ENDPOINT = os.getenv("S3_ENDPOINT", "http://object-store:8333")
-S3_ACCESS_KEY = os.getenv("S3_ACCESS_KEY", "datalake")
-S3_SECRET_KEY = os.getenv("S3_SECRET_KEY", "datalake-secret")
+S3_ENDPOINT = os.environ["S3_ENDPOINT"]
+S3_ACCESS_KEY = os.environ["S3_ACCESS_KEY"]
+S3_SECRET_KEY = os.environ["S3_SECRET_KEY"]
 
 GOLD_TABLES = ["daily_kpis", "pickup_zones", "hourly_demand", "payment_types"]
 
