@@ -1,0 +1,92 @@
+name: taxi-datalake
+
+x-airflow: &airflow
+  image: taxi-airflow
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true" # pas de login en local
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-webserver:8080/execution/
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__API_AUTH__JWT_SECRET: local-dev-secret-please-change-me-0123456789
+    AIRFLOW__API__SECRET_KEY: local-dev-secret
+    ANALYTICS_DB: postgresql://airflow:airflow@postgres/analytics
+    S3_ENDPOINT: http://object-store:8333
+    S3_ACCESS_KEY: datalake
+    S3_SECRET_KEY: datalake-secret
+  volumes:
+    - airflow-logs:/opt/airflow/logs
+  depends_on: &airflow-deps
+    airflow-init: { condition: service_completed_successfully }
+    object-store: { condition: service_healthy }
+
+services:
+  # stockage objet compatible S3
+  object-store:
+    image: chrislusf/seaweedfs:4.59
+    command: server -dir=/data -ip=object-store -ip.bind=0.0.0.0 -filer -s3 -master.volumeSizeLimitMB=1024 -volume.max=0
+    environment:
+      AWS_ACCESS_KEY_ID: datalake
+      AWS_SECRET_ACCESS_KEY: datalake-secret
+    ports:
+      - "127.0.0.1:8333:8333" # API S3
+      - "127.0.0.1:8888:8888" # interface web
+    volumes:
+      - datalake:/data
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8333/healthz && wget -q -O /dev/null http://127.0.0.1:8888/
+      interval: 5s
+      retries: 30
+
+  # metadata airflow + tables BI (base "analytics")
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U airflow
+      interval: 5s
+      retries: 30
+
+  airflow-init:
+    <<: *airflow
+    build: .
+    command: db migrate
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  airflow-webserver:
+    <<: *airflow
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: dag-processor
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+
+  dashboard:
+    build: ./dashboard
+    environment:
+      ANALYTICS_DB: postgresql://airflow:airflow@postgres/analytics
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  datalake:
+  postgres:
+  airflow-logs:
